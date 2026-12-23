@@ -1,0 +1,38 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><title>Orvok Cortex</title>
+<link rel="manifest" href="app.webmanifest"><link rel="apple-touch-icon" href="logo.png"><link rel="icon" href="logo.png"><meta name="theme-color" content="#030507">
+<style>
+*{box-sizing:border-box;margin:0}body{background:#030507;color:#eef2f5;font:400 16px/1.5 -apple-system,system-ui,sans-serif;min-height:100dvh;padding:calc(env(safe-area-inset-top) + 28px) 22px calc(env(safe-area-inset-bottom) + 28px);-webkit-font-smoothing:antialiased}
+body:before{content:"";position:fixed;inset:-20% -40% auto;height:60vh;background:radial-gradient(closest-side,#1a6d95 0,transparent);opacity:.38;pointer-events:none}
+main{position:relative;max-width:520px;margin:auto}header{display:flex;align-items:center;gap:13px;margin-bottom:30px}header img{width:46px;border-radius:12px}h1{font-size:21px;font-weight:600;letter-spacing:-.02em}header p{color:#8d9aa5;font-size:14px}
+h2{font-size:26px;line-height:1.18;letter-spacing:-.03em;font-weight:600;margin-bottom:10px;text-wrap:balance}p{color:#a8b3bd}ol{padding-left:20px;color:#c9d2d9;margin:18px 0;display:grid;gap:10px}
+button{font:600 16px -apple-system,system-ui,sans-serif;border:0;border-radius:14px;padding:15px 20px;background:#eef2f5;color:#05080b;width:100%;margin-top:18px}button.s{background:#141b21;color:#eef2f5}button:active{transform:scale(.98)}button:focus-visible{outline:2px solid #7cc3dc;outline-offset:3px}
+article{border-top:1px solid #1b242c;padding:17px 0}article b{display:block;font-weight:600}article p{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px}time{color:#71808c;font-size:13px}article div{display:flex;gap:10px}article button{padding:12px;margin-top:12px}.urgent b{color:#ffb57d}
+textarea{width:100%;height:92px;margin-top:16px;background:#0c1217;color:#9fb0bc;border:1px solid #1f2b34;border-radius:12px;padding:12px;font:12px ui-monospace,monospace;resize:none}
+</style></head><body><main><header><img src="logo.png" alt=""><div><h1>Orvok Cortex</h1><p id="etat">Tes agents te parlent ici</p></div></header><section id="vue"></section></main>
+<script>
+const CLE = 'BOatoson9xXYz7BcgGQFzaaRCKUzH27NJr0cfez_i7s9nWfkgrgQu1begN5cDOD1BVAr8R1YVpjfbc5xTZ5SX20', vue = document.getElementById('vue'), $ = (s) => vue.querySelector(s);
+const b64 = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const base = () => new Promise((ok, ko) => { const r = indexedDB.open('orvok', 1); r.onupgradeneeded = () => r.result.createObjectStore('alertes', { keyPath: 'id' }); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); });
+const lire = async () => { const d = await base(); return new Promise((ok) => { const r = d.transaction('alertes').objectStore('alertes').getAll(); r.onsuccess = () => ok(r.result.sort((a, b) => b.quand - a.quand)); }); };
+const garder = async (a) => { const d = await base(); d.transaction('alertes', 'readwrite').objectStore('alertes').put(a); };
+const installe = matchMedia('(display-mode: standalone)').matches || navigator.standalone, ios = /iPhone|iPad/.test(navigator.userAgent);
+async function liste() {
+  const l = await lire(); vue.innerHTML = l.length ? '' : '<h2>Tout est calme</h2><p>Les alertes de tes agents arriveront ici, et sur ton écran verrouillé.</p>';
+  for (const a of l.slice(0, 60)) { const e = document.createElement('article'); e.className = a.niveau || ''; const b = document.createElement('b'), t = document.createElement('time'), p = document.createElement('p'); b.textContent = a.titre; t.textContent = new Date(a.quand).toLocaleString('fr-FR', { weekday: 'short', hour: '2-digit', minute: '2-digit' }); p.textContent = a.corps || ''; e.append(b, t, p);
+    if (a.rep && !a.fait && Date.now() - a.quand < a.rep.delai) { const d = document.createElement('div'); for (const [n, k] of [['Refuser', 'non'], ['Valider', 'ok']]) { const x = document.createElement('button'); x.textContent = n; if (k === 'non') x.className = 's'; x.onclick = async () => { d.querySelectorAll('button').forEach((y) => (y.disabled = true)); try { const r = await fetch(a.rep.url, { method: 'POST', body: k + ' ' + a.rep.code }); if (!r.ok) throw 0; await garder({ ...a, fait: n === 'Valider' ? 'Validé' : 'Refusé' }); liste(); } catch { d.querySelectorAll('button').forEach((y) => (y.disabled = false)); p.textContent = 'La réponse n’est pas partie. Vérifie ta connexion et réessaie.'; } }; d.append(x); } e.append(d); }
+    else if (a.fait) { const f = document.createElement('time'); f.textContent = ' · ' + a.fait; t.after(f); } vue.append(e); }
+  const r = document.createElement('button'); r.className = 's'; r.textContent = 'Revoir le code de ce téléphone'; r.onclick = code; vue.append(r); navigator.clearAppBadge?.();
+}
+async function code() {
+  const s = await (await navigator.serviceWorker.ready).pushManager.getSubscription(); if (!s) return accueil(); const c = 'orvok:' + btoa(JSON.stringify({ e: s.endpoint, p: b64(s.getKey('p256dh')), a: b64(s.getKey('auth')) })).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  vue.innerHTML = '<h2>Dernière étape, sur ton Mac</h2><p>Copie ce code, puis colle-le dans Orvok Cortex, onglet Téléphone. Garde-le pour toi.</p><textarea readonly></textarea><button id="c">Copier le code</button><button class="s" id="f">C’est fait</button>'; $('textarea').value = c;
+  $('#c').onclick = async () => { try { await navigator.clipboard.writeText(c); $('#c').textContent = 'Copié. Colle-le sur ton Mac'; } catch { $('textarea').select(); } }; $('#f').onclick = () => { localStorage.setItem('fait', '1'); liste(); };
+}
+function accueil(err) {
+  if (ios && !installe) { vue.innerHTML = '<h2>Ajoute Orvok Cortex à ton écran d’accueil</h2><p>C’est ce qui donne le logo Orvok à tes alertes.</p><ol><li>Touche le bouton Partager de Safari.</li><li>Choisis « Sur l’écran d’accueil », puis Ajouter.</li><li>Ouvre Orvok Cortex depuis ta nouvelle icône.</li></ol>'; return; }
+  vue.innerHTML = '<h2>Reçois tes agents en direct</h2><p id="m"></p><button>Activer les alertes</button>'; $('#m').textContent = err || 'Un rapport, une question, un accord à donner : ça arrive ici, chiffré depuis ton Mac.';
+  $('button').onclick = async () => { try { if (!('PushManager' in window)) throw new Error('Ce navigateur ne gère pas les alertes.'); if (await Notification.requestPermission() !== 'granted') throw new Error('Les alertes sont refusées. Rouvre-les dans Réglages, Notifications, Orvok Cortex.'); const r = await navigator.serviceWorker.ready; await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(atob(CLE.replace(/-/g, '+').replace(/_/g, '/')), (x) => x.charCodeAt(0)) }); code(); } catch (e) { accueil(e.message); } };
+}
+(async () => { try { await navigator.serviceWorker.register('sw.js'); navigator.serviceWorker.onmessage = () => localStorage.getItem('fait') && liste(); const s = await (await navigator.serviceWorker.ready).pushManager?.getSubscription(); s ? localStorage.getItem('fait') ? liste() : code() : accueil(); } catch (e) { accueil(e.message); } })();
+document.addEventListener('visibilitychange', () => { if (!document.hidden && localStorage.getItem('fait')) liste(); });
+</script></body></html>
