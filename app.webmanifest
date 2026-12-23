@@ -1,1 +1,1 @@
-{"name":"Orvok Cortex","short_name":"Orvok Cortex","start_url":"./","scope":"./","display":"standalone","background_color":"#030507","theme_color":"#030507","icons":[{"src":"logo.png","sizes":"512x512","type":"image/png","purpose":"any"}]}
+{"name":"Orvok Cortex","short_name":"Orvok Cortex","start_url":"./","scope":"./","display":"standalone","background_color":"#000000","theme_color":"#000000","icons":[{"src":"logo.png","sizes":"512x512","type":"image/png","purpose":"any"}]}

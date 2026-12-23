@@ -1,11 +1,18 @@
-// Orvok Cortex : reçoit l'alerte chiffrée, la garde sur le téléphone, l'affiche au logo Orvok.
-const base = () => new Promise((ok, ko) => { const r = indexedDB.open('orvok', 1); r.onupgradeneeded = () => r.result.createObjectStore('alertes', { keyPath: 'id' }); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); });
-self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+// Orvok Cortex sur iPhone : reçoit l'alerte chiffrée, la garde, l'affiche au logo Orvok. Garde aussi l'app pour qu'elle s'ouvre sans réseau.
+const V = 'orvok-4', FICHIERS = ['./', 'app.css', 'app.webmanifest', 'logo.png', 'canal.js', 'js/app.js', 'js/cerveau.js', 'js/formes.js', 'js/icones.js', 'vendor/three.module.min.js', 'vendor/three.core.min.js', ...['EffectComposer', 'MaskPass', 'OutputPass', 'Pass', 'RenderPass', 'ShaderPass', 'UnrealBloomPass'].map((x) => `vendor/post/${x}.js`), ...['CopyShader', 'LuminosityHighPassShader', 'OutputShader'].map((x) => `vendor/shaders/${x}.js`), 'polices/inter.woff2', 'polices/instrument.woff2', 'polices/jetbrains-400.woff2'];
+const ouvre = (nom, store, cle) => new Promise((ok, ko) => { const r = indexedDB.open(nom, 1); r.onupgradeneeded = () => r.result.createObjectStore(store, cle); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); });
+self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(V).then((c) => c.addAll(FICHIERS.map((f) => new Request(f, { cache: 'reload' }))))); });
+self.addEventListener('activate', (e) => e.waitUntil((async () => { for (const k of await caches.keys()) if (k.startsWith('orvok-') && k !== V) await caches.delete(k); await self.clients.claim(); })()));
+self.addEventListener('fetch', (e) => { const u = new URL(e.request.url); if (e.request.method !== 'GET' || u.origin !== location.origin || !u.href.startsWith(self.registration.scope)) return; e.respondWith(caches.open(V).then(async (c) => (await c.match(e.request, { ignoreSearch: true })) || (e.request.mode === 'navigate' && await c.match('./')) || fetch(e.request))); });
+async function relier(l) { // la clé devient illisible une fois rangée : utilisable, jamais recopiable
+  const brut = Uint8Array.from(atob(l.cle.replace(/-/g, '+').replace(/_/g, '/')), (x) => x.charCodeAt(0)), cle = await crypto.subtle.importKey('raw', brut, 'AES-GCM', false, ['encrypt', 'decrypt']), d = await ouvre('orvok-lien', 'lien');
+  await new Promise((ok, ko) => { const t = d.transaction('lien', 'readwrite'); t.objectStore('lien').put({ cle, sujet: l.sujet, quand: Date.now() }, 'mac'); t.oncomplete = ok; t.onerror = ko; });
+}
 self.addEventListener('push', (e) => e.waitUntil((async () => {
   let a; try { a = e.data.json(); } catch { a = { titre: 'Orvok Cortex', corps: 'Du nouveau.' }; } a.id ||= String(Date.now()); a.quand ||= Date.now();
-  try { const d = await base(); await new Promise((ok) => { const t = d.transaction('alertes', 'readwrite'), s = t.objectStore('alertes'); s.put(a); const r = s.getAll(); r.onsuccess = () => r.result.sort((x, y) => y.quand - x.quand).slice(100).forEach((x) => s.delete(x.id)); t.oncomplete = t.onerror = ok; }); } catch { /* l'alerte s'affiche quand même */ }
-  await self.registration.showNotification(a.titre, { body: a.corps || '', icon: 'logo.png', tag: a.id }); self.navigator.setAppBadge?.();
-  for (const c of await self.clients.matchAll()) c.postMessage('neuf');
+  if (a.lien) { try { await relier(a.lien); } catch { a.corps = 'La liaison n’a pas pu se faire. Relance-la depuis ton Mac.'; } delete a.lien; }
+  try { const d = await ouvre('orvok', 'alertes', { keyPath: 'id' }); await new Promise((ok) => { const t = d.transaction('alertes', 'readwrite'), s = t.objectStore('alertes'); s.put(a); const r = s.getAll(); r.onsuccess = () => r.result.sort((x, y) => y.quand - x.quand).slice(100).forEach((x) => s.delete(x.id)); t.oncomplete = t.onerror = ok; }); } catch { /* l'alerte s'affiche quand même */ }
+  await self.registration.showNotification(a.titre, { body: a.corps || '', icon: 'logo.png', tag: a.id, data: { vue: a.vue || '' } }); self.navigator.setAppBadge?.();
+  for (const c of await self.clients.matchAll()) c.postMessage({ type: a.id === 'lien' ? 'lien' : 'neuf' });
 })()));
-self.addEventListener('notificationclick', (e) => { e.notification.close(); e.waitUntil((async () => { const c = await self.clients.matchAll({ type: 'window' }); if (c[0]) return c[0].focus(); return self.clients.openWindow('./'); })()); });
+self.addEventListener('notificationclick', (e) => { e.notification.close(); const vue = e.notification.data?.vue || ''; e.waitUntil((async () => { const c = (await self.clients.matchAll({ type: 'window' }))[0]; if (c) { await c.focus(); return c.postMessage({ type: 'aller', vue }); } return self.clients.openWindow('./#' + encodeURIComponent(vue)); })()); });
